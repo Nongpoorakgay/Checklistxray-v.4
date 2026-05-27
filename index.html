@@ -1,0 +1,528 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { Calendar, CheckSquare, Square, Save, Trash2, Download, Menu, X, ChevronRight, Activity, Bell, Settings } from 'lucide-react';
+
+// --- ข้อมูลโครงสร้างเมนูและแบบฟอร์ม ---
+const MENU_DATA = {
+  m1: {
+    title: "เครื่องเอกซเรย์ทั่วไป",
+    icon: <Activity className="w-5 h-5" />,
+    submenus: [
+      { id: "m1_1", name: "เครื่องเอกซเรย์ตึกเก่า SHIMADZU รุ่น Mobile Art Evolution 32 kW (300 Kv)" },
+      { id: "m1_2", name: "เครื่องเอกซเรย์ตึกใหม่ Shimadzu รุ่น UD 150L - 40E (630 mA 150 Kv)" }
+    ],
+    checklist: {
+      before: [
+        { id: "b1", label: "ทำความสะอาดภายนอกของหลอดเอกซเรย์ เตียง bucky และ control" },
+        { id: "b2", label: "เช็คระบบล็อครางเลื่อนของเครื่อง" },
+        { id: "b3", label: "เช็คระบบล็อครางเลื่อนของหัวหลอด" },
+        { id: "b4", label: "เช็คระบบล็อครางเลื่อนของเตียง" },
+        { id: "b5", label: "ตรวจเช็ค Bucky stand และ bucky table" },
+        { id: "b6", label: "ตรวจเช็คคอลลิเมเตอร์" },
+        { id: "b7", label: "ตรวจเช็คปุ่มสวิทซ์ตั้งค่าต่างๆ" },
+        { id: "b8", label: "ตรวจเช็ค hand switch" },
+        { id: "b9", label: "ตรวจเช็คการรั่วซึมของน้ำมันไฟแรงสูงที่หัวหลอด" },
+        { id: "b10", label: "ตรวจเช็คระบบสายไฟต่างๆ" },
+        { id: "b11", label: "ตรวจเช็คชุดค่า Voltmeter,Ampmeter" },
+      ],
+      after: [
+        { id: "a1", label: "ปรับหัวหลอดให้อยู่แนวตั้งขั้วบวกอยู่ด้านบน" },
+        { id: "a2", label: "ปิด Switch เครื่อง และปิด Main Switch" }
+      ]
+    }
+  },
+  m2: {
+    title: "กริ่งฉุกเฉิน",
+    icon: <Bell className="w-5 h-5" />,
+    submenus: [
+      { id: "m2_1", name: "ตรวจเช็คสภาพกริ่งฉุกเฉินห้องเปลี่ยนเสื้อผ้า 1 และ 2" }
+    ],
+    isDoubleLayout: true, // Layout พิเศษแบบตารางคู่
+    checklist: [
+      { id: "room1_recv", label: "ห้อง 1: ตัวรับสัญญาณ" },
+      { id: "room1_bell", label: "ห้อง 1: กริ่ง" },
+      { id: "room2_recv", label: "ห้อง 2: ตัวรับสัญญาณ" },
+      { id: "room2_bell", label: "ห้อง 2: กริ่ง" },
+    ]
+  },
+  m3: {
+    title: "เครื่อง XRAY Portable",
+    icon: <Settings className="w-5 h-5" />,
+    submenus: [
+      { id: "m3_1", name: "เครื่อง XRAY Portable ตึกเก่า (Shimadzu รุ่น Mobile Art Evolution 32 kW (300 Kv))" },
+      { id: "m3_2", name: "เครื่อง XRAY Portable ตึกใหม่ DRGEM รุ่น TOPAZ - 32D" }
+    ],
+    checklist: {
+      before: [
+        { id: "p1", label: "ทำความสะอาดภายนอกเครื่อง Portable ด้วยผ้าบิดหมาด แล้วเช็ดด้วยผ้าแห้ง" },
+        { id: "p2", label: "เช็คระบบสายไฟต่างๆ ไม่แตกหัก/ชำรุด" },
+        { id: "p3", label: "ตรวจเช็คล้อและเบรค" },
+        { id: "p4", label: "ตรวจสอบแขนที่ควบคุมการเคลื่อนไหว" },
+        { id: "p5", label: "ตรวจเช็คคอลลิเมเตอร์" },
+        { id: "p6", label: "ตรวจเช็ค hand switch" },
+        { id: "p7", label: "ตรวจเช็คปุ่มสวิทซ์ตั้งค่าต่างๆ" },
+        { id: "p8", label: "ตรวจเช็ค Motor ขับเคลื่อนการทำงาน" },
+        { id: "p9", label: "ตรวจเช็คการรั่วซึมของน้ำมันไฟแรงสูงที่หัวหลอด" },
+        { id: "p10", label: "ตรวจเช็คระดับแบตเตอรี่ของเครื่อง" },
+      ]
+    }
+  }
+};
+
+const MONTHS = [
+  "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
+  "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"
+];
+
+export default function App() {
+  // State Management
+  const [activeMenu, setActiveMenu] = useState("m1");
+  const [activeSubMenu, setActiveSubMenu] = useState("m1_1");
+  const [currentDate, setCurrentDate] = useState(new Date());
+  const [selectedDay, setSelectedDay] = useState(new Date().getDate());
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  
+  // Data State (บันทึกข้อมูล)
+  const [db, setDb] = useState({});
+  const [formData, setFormData] = useState({ checkerName: "", checks: {} });
+  
+  // Drag to Check State
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragTargetValue, setDragTargetValue] = useState(true);
+
+  // โหลด Script สำหรับ Export Excel
+  useEffect(() => {
+    const script = document.createElement("script");
+    script.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
+    script.async = true;
+    document.body.appendChild(script);
+    
+    // โหลดข้อมูลจาก LocalStorage
+    const saved = localStorage.getItem('dailyQcDb');
+    if (saved) setDb(JSON.parse(saved));
+  }, []);
+
+  // อัพเดทฟอร์มเมื่อเปลี่ยนวันหรือเมนู
+  useEffect(() => {
+    const yearMonth = `${currentDate.getFullYear()}-${currentDate.getMonth()}`;
+    const key = `${activeSubMenu}_${selectedDay}`;
+    
+    if (db[yearMonth] && db[yearMonth][key]) {
+      setFormData(db[yearMonth][key]);
+    } else {
+      setFormData({ checkerName: "", checks: {} });
+    }
+  }, [activeSubMenu, selectedDay, currentDate, db]);
+
+  // ฟังก์ชั่นจัดการการลากเพื่อติ๊ก
+  const handleMouseDown = (id, currentValue) => {
+    setIsDragging(true);
+    const newValue = !currentValue;
+    setDragTargetValue(newValue);
+    updateCheck(id, newValue);
+  };
+
+  const handleMouseEnter = (id) => {
+    if (isDragging) {
+      updateCheck(id, dragTargetValue);
+    }
+  };
+
+  const handleMouseUp = () => {
+    setIsDragging(false);
+  };
+
+  // ดัก Event MouseUp ที่ระดับ Window เพื่อกันการลากหลุด
+  useEffect(() => {
+    window.addEventListener('mouseup', handleMouseUp);
+    return () => window.removeEventListener('mouseup', handleMouseUp);
+  }, []);
+
+  const updateCheck = (id, value) => {
+    setFormData(prev => ({
+      ...prev,
+      checks: { ...prev.checks, [id]: value }
+    }));
+  };
+
+  const handleSave = () => {
+    const yearMonth = `${currentDate.getFullYear()}-${currentDate.getMonth()}`;
+    const key = `${activeSubMenu}_${selectedDay}`;
+    
+    const newDb = { ...db };
+    if (!newDb[yearMonth]) newDb[yearMonth] = {};
+    newDb[yearMonth][key] = formData;
+    
+    setDb(newDb);
+    localStorage.setItem('dailyQcDb', JSON.stringify(newDb));
+    
+    // Message box แทน alert
+    const msg = document.createElement('div');
+    msg.className = 'fixed top-4 right-4 bg-green-500 text-white px-6 py-3 rounded shadow-lg z-50 transition-opacity duration-500';
+    msg.innerText = 'บันทึกข้อมูลเรียบร้อยแล้ว';
+    document.body.appendChild(msg);
+    setTimeout(() => {
+      msg.style.opacity = '0';
+      setTimeout(() => msg.remove(), 500);
+    }, 2000);
+  };
+
+  const handleClear = () => {
+    setFormData({ checkerName: "", checks: {} });
+  };
+
+  const exportToExcel = () => {
+    if (typeof XLSX === 'undefined') {
+      alert('กำลังโหลดไลบรารีสำหรับการ Export กรุณารอสักครู่และลองใหม่');
+      return;
+    }
+
+    const yearMonth = `${currentDate.getFullYear()}-${currentDate.getMonth()}`;
+    const monthData = db[yearMonth] || {};
+    
+    const exportData = [];
+    const daysInMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate();
+
+    // สร้าง Header
+    const row = { "วันที่": "" };
+    for (let i = 1; i <= daysInMonth; i++) row[i.toString()] = i;
+    exportData.push(row);
+
+    // ดึงข้อมูลเช็คลิสต์ขึ้นมาสร้างแถว
+    const menuInfo = MENU_DATA[activeMenu];
+    const checklistItems = activeMenu === 'm2' 
+      ? menuInfo.checklist 
+      : [...(menuInfo.checklist.before || []), ...(menuInfo.checklist.after || [])];
+
+    checklistItems.forEach(item => {
+      const itemRow = { "วันที่": item.label };
+      for (let day = 1; day <= daysInMonth; day++) {
+        const key = `${activeSubMenu}_${day}`;
+        const dayRecord = monthData[key];
+        itemRow[day.toString()] = dayRecord && dayRecord.checks[item.id] ? "/" : "";
+      }
+      exportData.push(itemRow);
+    });
+
+    // แถวชื่อผู้ตรวจ
+    const nameRow = { "วันที่": "ผู้บันทึก/ตรวจสอบ" };
+    for (let day = 1; day <= daysInMonth; day++) {
+      const key = `${activeSubMenu}_${day}`;
+      const dayRecord = monthData[key];
+      nameRow[day.toString()] = dayRecord ? dayRecord.checkerName : "";
+    }
+    exportData.push(nameRow);
+
+    const ws = XLSX.utils.json_to_sheet(exportData);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "QC_Data");
+    XLSX.writeFile(wb, `QC_${MENU_DATA[activeMenu].submenus.find(s=>s.id === activeSubMenu).name}_${MONTHS[currentDate.getMonth()]}.xlsx`);
+  };
+
+  // --- Components ย่อย ---
+
+  const CalendarView = () => {
+    const daysInMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate();
+    const yearMonth = `${currentDate.getFullYear()}-${currentDate.getMonth()}`;
+    
+    return (
+      <div className="bg-white rounded-xl shadow-sm border border-blue-100 p-4 mb-6">
+        <div className="flex justify-between items-center mb-4">
+          <div>
+            <h2 className="text-lg font-semibold text-blue-800">สถานะการตรวจสอบ (ปฏิทิน)</h2>
+            <span className="text-sm text-blue-500 font-medium bg-blue-50 px-2 py-1 rounded">Daily QC (ทุกวัน)</span>
+          </div>
+          <div className="flex space-x-2">
+            <select 
+              className="border border-blue-200 rounded px-3 py-2 text-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              value={currentDate.getMonth()}
+              onChange={(e) => {
+                const newDate = new Date(currentDate);
+                newDate.setMonth(parseInt(e.target.value));
+                setCurrentDate(newDate);
+                setSelectedDay(1);
+              }}
+            >
+              {MONTHS.map((m, i) => <option key={i} value={i}>{m}</option>)}
+            </select>
+            <select 
+              className="border border-blue-200 rounded px-3 py-2 text-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              value={currentDate.getFullYear()}
+              onChange={(e) => {
+                const newDate = new Date(currentDate);
+                newDate.setFullYear(parseInt(e.target.value));
+                setCurrentDate(newDate);
+              }}
+            >
+              {[2024, 2025, 2026, 2027].map(y => <option key={y} value={y}>{y + 543}</option>)}
+            </select>
+          </div>
+        </div>
+        
+        <div className="grid grid-cols-7 sm:grid-cols-10 md:grid-cols-15 gap-2">
+          {Array.from({ length: daysInMonth }).map((_, i) => {
+            const day = i + 1;
+            const key = `${activeSubMenu}_${day}`;
+            const hasData = db[yearMonth] && db[yearMonth][key] && 
+                            Object.keys(db[yearMonth][key].checks).length > 0;
+            
+            return (
+              <button
+                key={day}
+                onClick={() => setSelectedDay(day)}
+                className={`
+                  w-full aspect-square rounded flex flex-col items-center justify-center text-sm font-medium transition-all
+                  ${selectedDay === day ? 'ring-2 ring-blue-500 ring-offset-2' : 'hover:bg-blue-50'}
+                  ${hasData ? 'bg-green-100 text-green-700 border border-green-200' : 'bg-gray-50 border border-gray-200 text-gray-500'}
+                `}
+              >
+                <span>{day}</span>
+                {hasData && <CheckSquare className="w-3 h-3 mt-1" />}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  const ChecklistItemRow = ({ item, index }) => {
+    const isChecked = !!formData.checks[item.id];
+    return (
+      <tr 
+        className="border-b border-gray-100 hover:bg-blue-50/50 transition-colors cursor-pointer select-none"
+        onMouseDown={() => handleMouseDown(item.id, isChecked)}
+        onMouseEnter={() => handleMouseEnter(item.id)}
+      >
+        <td className="p-3 text-center text-gray-500 w-12">{index + 1}</td>
+        <td className="p-3 text-gray-700">{item.label}</td>
+        <td className="p-3 text-center w-24">
+          <div className={`inline-flex items-center justify-center w-8 h-8 rounded-lg transition-all ${isChecked ? 'bg-green-100 text-green-600 shadow-inner' : 'bg-gray-100 text-gray-400'}`}>
+            {isChecked ? <CheckSquare className="w-6 h-6" /> : <Square className="w-6 h-6" />}
+          </div>
+        </td>
+      </tr>
+    );
+  };
+
+  const RenderStandardForm = () => {
+    const menu = MENU_DATA[activeMenu];
+    return (
+      <div className="w-full">
+        {menu.checklist.before && (
+          <div className="mb-6">
+            <h3 className="font-semibold text-blue-800 bg-blue-100/50 px-4 py-2 rounded-t-lg border border-blue-200 border-b-0">
+              ก่อนใช้งานประจำวัน
+            </h3>
+            <div className="border border-blue-200 rounded-b-lg overflow-hidden bg-white">
+              <table className="w-full text-sm sm:text-base">
+                <tbody>
+                  {menu.checklist.before.map((item, idx) => (
+                    <ChecklistItemRow key={item.id} item={item} index={idx} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {menu.checklist.after && (
+          <div className="mb-6">
+            <h3 className="font-semibold text-blue-800 bg-blue-100/50 px-4 py-2 rounded-t-lg border border-blue-200 border-b-0">
+              หลังใช้งานประจำวัน
+            </h3>
+            <div className="border border-blue-200 rounded-b-lg overflow-hidden bg-white">
+              <table className="w-full text-sm sm:text-base">
+                <tbody>
+                  {menu.checklist.after.map((item, idx) => (
+                    <ChecklistItemRow key={item.id} item={item} index={idx} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const RenderDoubleForm = () => {
+    // สำหรับกริ่งฉุกเฉิน
+    return (
+      <div className="w-full">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="border border-blue-200 rounded-lg overflow-hidden bg-white">
+            <h3 className="font-semibold text-center text-blue-800 bg-blue-100/50 px-4 py-3 border-b border-blue-200">
+              ห้องเปลี่ยนเสื้อผ้า 1
+            </h3>
+            <table className="w-full text-sm sm:text-base">
+              <tbody>
+                <ChecklistItemRow item={MENU_DATA.m2.checklist[0]} index={0} />
+                <ChecklistItemRow item={MENU_DATA.m2.checklist[1]} index={1} />
+              </tbody>
+            </table>
+          </div>
+          <div className="border border-blue-200 rounded-lg overflow-hidden bg-white">
+            <h3 className="font-semibold text-center text-blue-800 bg-blue-100/50 px-4 py-3 border-b border-blue-200">
+              ห้องเปลี่ยนเสื้อผ้า 2
+            </h3>
+            <table className="w-full text-sm sm:text-base">
+              <tbody>
+                <ChecklistItemRow item={MENU_DATA.m2.checklist[2]} index={0} />
+                <ChecklistItemRow item={MENU_DATA.m2.checklist[3]} index={1} />
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row font-sans text-slate-800">
+      {/* Sidebar */}
+      <aside className={`
+        fixed md:sticky top-0 left-0 h-full w-72 bg-blue-900 text-white shadow-xl z-40
+        transform transition-transform duration-300 ease-in-out flex flex-col
+        ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
+      `}>
+        <div className="p-6 flex justify-between items-center bg-blue-950 border-b border-blue-800">
+          <h1 className="text-xl font-bold leading-tight">ระบบบำรุงรักษา<br/>เครื่องมือและอุปกรณ์</h1>
+          <button className="md:hidden text-blue-300 hover:text-white" onClick={() => setIsSidebarOpen(false)}>
+            <X className="w-6 h-6" />
+          </button>
+        </div>
+        
+        <div className="flex-1 overflow-y-auto py-4">
+          {Object.entries(MENU_DATA).map(([menuId, menu]) => (
+            <div key={menuId} className="mb-2">
+              <div 
+                className={`px-6 py-3 flex items-center space-x-3 cursor-pointer transition-colors ${activeMenu === menuId ? 'bg-blue-800 border-l-4 border-blue-400' : 'hover:bg-blue-800/50'}`}
+                onClick={() => {
+                  setActiveMenu(menuId);
+                  setActiveSubMenu(menu.submenus[0].id);
+                  if(window.innerWidth < 768) setIsSidebarOpen(false);
+                }}
+              >
+                <div className={`${activeMenu === menuId ? 'text-blue-300' : 'text-gray-400'}`}>
+                  {menu.icon}
+                </div>
+                <span className="font-medium text-sm">{menu.title}</span>
+              </div>
+              
+              {/* Submenus */}
+              {activeMenu === menuId && (
+                <div className="bg-blue-950/50 py-2">
+                  {menu.submenus.map(sub => (
+                    <div 
+                      key={sub.id}
+                      className={`pl-14 pr-6 py-2 text-xs cursor-pointer transition-colors flex items-center
+                        ${activeSubMenu === sub.id ? 'text-white font-semibold' : 'text-blue-300 hover:text-white hover:bg-blue-800/30'}
+                      `}
+                      onClick={() => {
+                        setActiveSubMenu(sub.id);
+                        if(window.innerWidth < 768) setIsSidebarOpen(false);
+                      }}
+                    >
+                      <ChevronRight className={`w-3 h-3 mr-2 ${activeSubMenu === sub.id ? 'opacity-100' : 'opacity-0'}`} />
+                      <span className="leading-relaxed">{sub.name}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        
+        <div className="p-4 bg-blue-950 text-xs text-blue-400 text-center">
+          <p>Daily QC Dashboard v1.0</p>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <main className="flex-1 flex flex-col min-h-0 overflow-hidden w-full max-w-7xl mx-auto">
+        {/* Mobile Header */}
+        <div className="md:hidden bg-blue-900 text-white p-4 flex items-center justify-between shadow-md">
+          <button onClick={() => setIsSidebarOpen(true)}>
+            <Menu className="w-6 h-6" />
+          </button>
+          <span className="font-semibold truncate mx-4">ตารางบำรุงรักษาประจำวัน</span>
+          <div className="w-6"></div> {/* Spacer for centering */}
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-4 md:p-8">
+          
+          {/* Header Title */}
+          <div className="mb-6 flex flex-col md:flex-row md:items-end justify-between">
+            <div>
+              <h1 className="text-2xl md:text-3xl font-bold text-blue-900 mb-2">ตารางบำรุงรักษาเครื่องมือและอุปกรณ์ประจำวัน</h1>
+              <p className="text-blue-600 font-medium bg-blue-100 inline-block px-3 py-1 rounded-full text-sm">
+                {MENU_DATA[activeMenu].submenus.find(s => s.id === activeSubMenu)?.name}
+              </p>
+            </div>
+            
+            <button 
+              onClick={exportToExcel}
+              className="mt-4 md:mt-0 flex items-center justify-center space-x-2 bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg shadow transition-colors"
+            >
+              <Download className="w-4 h-4" />
+              <span>นำออกเป็น Excel</span>
+            </button>
+          </div>
+
+          <CalendarView />
+
+          {/* Form Area - A4 Paper Style */}
+          <div className="bg-white rounded-xl shadow-xl border border-gray-200 overflow-hidden" style={{ minHeight: '600px' }}>
+            {/* Form Header */}
+            <div className="bg-blue-600 text-white p-4 md:p-6 flex flex-col md:flex-row justify-between items-center">
+              <h2 className="text-xl font-bold flex items-center">
+                <CheckSquare className="w-6 h-6 mr-3 opacity-80" />
+                เช็คลิสต์ประจำวันที่ {selectedDay} {MONTHS[currentDate.getMonth()]} {currentDate.getFullYear() + 543}
+              </h2>
+              <p className="text-blue-100 text-sm mt-2 md:mt-0">
+                (สามารถคลิกค้างแล้วลากเพื่อติ๊กหลายช่องพร้อมกันได้)
+              </p>
+            </div>
+
+            <div className="p-4 md:p-8">
+              {activeMenu === 'm2' ? <RenderDoubleForm /> : <RenderStandardForm />}
+
+              {/* Inspector Name Input & Actions */}
+              <div className="mt-8 border-t border-gray-200 pt-6 flex flex-col md:flex-row justify-between items-end gap-4">
+                <div className="w-full md:w-1/2">
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">ชื่อผู้ตรวจเช็ค / ผู้บันทึก</label>
+                  <input 
+                    type="text" 
+                    value={formData.checkerName}
+                    onChange={(e) => setFormData({...formData, checkerName: e.target.value})}
+                    placeholder="กรอกชื่อผู้บันทึกข้อมูล..."
+                    className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                  />
+                </div>
+                
+                <div className="flex space-x-3 w-full md:w-auto">
+                  <button 
+                    onClick={handleClear}
+                    className="flex-1 md:flex-none flex items-center justify-center space-x-2 bg-red-50 hover:bg-red-100 text-red-600 px-6 py-3 rounded-lg font-medium transition-colors border border-red-200"
+                  >
+                    <Trash2 className="w-5 h-5" />
+                    <span>ล้างข้อมูล</span>
+                  </button>
+                  <button 
+                    onClick={handleSave}
+                    className="flex-1 md:flex-none flex items-center justify-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-lg font-medium shadow-md shadow-blue-500/30 transition-transform active:scale-95"
+                  >
+                    <Save className="w-5 h-5" />
+                    <span>บันทึกข้อมูล</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <div className="h-12"></div> {/* Bottom padding */}
+        </div>
+      </main>
+    </div>
+  );
+}
